@@ -54,6 +54,21 @@
 #define RGB_COMMON_ANODE        0       /* 1 si el LED RGB es de anodo comun (se enciende con nivel bajo) */
 #endif
 
+/* ---- Modo SIM: el nivel lo calcula el programa, no el sensor ---- */
+#define SIM_PERIOD_MS           100U    /* un paso de simulacion cada 100 ms, igual que el sensor */
+#define SIM_START_PCT           50U     /* nivel con que arranca al entrar en SIM */
+#define SIM_INFLOW_X100_PER_S   400U    /* bomba encendida: entran 4,00 % del tanque por segundo */
+#define SIM_OUTFLOW_X100_PER_S  800U    /* consumo con el potenciometro al maximo: 8,00 % por segundo */
+#define SIM_POT_MAX_RAW         4095U   /* ADC de 12 bits */
+
+/* ---- Potenciometro (ADC1, canal 0, PA0) ---- */
+#define POT_PERIOD_MS           50U     /* una conversion cada 50 ms, por interrupcion */
+#define POT_TIMEOUT_MS          5U      /* una conversion tarda microsegundos: si pasa de esto, se reinicia */
+
+/* ---- Servo de la valvula (TIM2 canal 1, PA5): periodo de 20 ms, ancho en microsegundos ---- */
+#define SERVO_CLOSED_US         1000U   /* bomba apagada: valvula cerrada */
+#define SERVO_OPEN_US           2000U   /* bomba encendida: valvula abierta */
+
 /* ---- Teclado 4x4 ----
  * Se mira una fila por llamada de 1 ms: un barrido completo dura 4 ms. Una tecla se acepta
  * cuando KP_STABLE_SCANS barridos seguidos dan lo mismo: (7 - 1) * 4 ms = 24 ms >= 20 ms. */
@@ -115,6 +130,11 @@ _Static_assert(HC_MIN_ECHO_US < HC_MAX_ECHO_US, "rango del eco");
 _Static_assert(HC_MAX_ECHO_US < (HC_TIMEOUT_MS * 1000U), "el eco mas largo valido cabe en el tiempo limite");
 _Static_assert(HC_TIMEOUT_MS < HC_PERIOD_MS, "el eco debe terminar antes del siguiente disparo");
 _Static_assert(((HC_PERIOD_MS * 1000U) / HC_TICK_US) <= 65536U, "el contador de 16 bits de TIM3 debe contar el periodo");
+_Static_assert(((SIM_INFLOW_X100_PER_S * SIM_PERIOD_MS) % 1000U) == 0U, "el caudal de entrada debe dar pasos enteros");
+_Static_assert(((SIM_OUTFLOW_X100_PER_S * SIM_PERIOD_MS) % 1000U) == 0U, "el consumo maximo debe dar pasos enteros");
+_Static_assert(SERVO_CLOSED_US < SERVO_OPEN_US, "la valvula abre con un pulso mas ancho");
+_Static_assert(SERVO_OPEN_US < 20000U, "el pulso debe caber en el periodo de 20 ms de TIM2");
+_Static_assert(SIM_START_PCT <= 100U, "nivel inicial de la simulacion");
 _Static_assert(HC_MISS_LIMIT >= 1U, "al menos un periodo sin eco");
 _Static_assert((CTL_WINDOW >= 1U) && (CTL_WINDOW <= 9U), "ventana de la mediana");
 

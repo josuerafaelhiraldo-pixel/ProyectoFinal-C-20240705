@@ -22,11 +22,11 @@ Tema aprobado por el profesor por mensaje de Teams. La propuesta enviada esta en
 
 | Funcion | Recurso | Estado |
 | --- | --- | --- |
-| Medicion cada 100 ms, mediana de 5, sin eco = SIN LECTURA | TIM3: PWM para TRIG y captura para ECHO | Codigo escrito; falta probar en la placa |
-| Nivel % = (Dvacio - d) / (Dvacio - Dlleno), de 0 a 100 | calculo | Probado en PC; falta probar en la placa |
-| Bomba con histeresis (enciende <= 30 %, apaga >= 80 %) | calculo + LED | Probado en PC; falta probar en la placa |
-| Alarmas: critico (< 10 %), desborde (> 95 %), sin lectura | calculo + LED | Probado en PC; falta probar en la placa |
-| Telemetria cada 1 s | UART con interrupciones y buffer circular | Codigo escrito; falta probar en la placa |
+| Medicion cada 100 ms, mediana de 5, sin eco = SIN LECTURA | TIM3: PWM para TRIG y captura para ECHO | Probado en la placa (P1, P3) |
+| Nivel % = (Dvacio - d) / (Dvacio - Dlleno), de 0 a 100 | calculo | Probado en PC y en la placa (P1) |
+| Bomba con histeresis (enciende <= 30 %, apaga >= 80 %) | calculo + LED | Probado en PC y en la placa (P2) |
+| Alarmas: critico (< 10 %), desborde (> 95 %), sin lectura | calculo + LED | Probado en PC y en la placa (P1, P2, P3) |
+| Telemetria cada 1 s | UART con interrupciones y buffer circular | Probado en la placa (P1, P2, P3) |
 | Comandos STATUS, MODE, LOW, HIGH, EMPTY, FULL | UART | Probado en la placa (ver evidencias) |
 | Valvula (servo) | TIM2 PWM | Pendiente |
 | LCD 16x2 por I2C | I2C1 | Pendiente |
@@ -116,8 +116,20 @@ comando invalido no detiene nada.
 ## Pruebas
 
 - En el PC: `tests/test_core.c` prueba los modulos puros. Ver `tests/README.md`.
-- En la placa: las pruebas P1 a P5 de la propuesta, con su evidencia en `docs/evidencias/`.
+- En la placa: las pruebas P1 a P5 de la propuesta, con sus datos en `docs/metricas/` y capturas en
+  `docs/evidencias/`.
+
+| Prueba | Estado | Resultado |
+| --- | --- | --- |
+| P1 medicion con regla a 5, 10, 15, 20 y 25 cm | Hecha | Error medio maximo de 0,56 cm |
+| P2 la bomba enciende y apaga en los umbrales | Hecha | Histeresis correcta; un evento sin explicar (ver resultados) |
+| P3 sensor tapado o sin eco | Hecha | SIN LECTURA en menos de 1 s, el sistema sigue activo y se recupera |
+| P4 comandos validos e invalidos | Parcial | Probados en la placa; falta repetir con todos los comandos y el modo SIM |
+| P5 modo simulacion con consumo variable | Pendiente | |
+
+Detalle y tablas en `docs/metricas/resultados_P1_P2_P3.md`.
 
 ## Evidencias
 
 - `docs/evidencias/b1_consola_comandos.png`: comandos validos e invalidos por UART.
+- `docs/metricas/`: registros de la terminal de las pruebas P1, P2 y P3 y su resumen.

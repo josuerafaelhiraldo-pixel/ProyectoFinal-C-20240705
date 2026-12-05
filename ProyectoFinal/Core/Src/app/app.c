@@ -1,24 +1,34 @@
 /* app.c - Aplicacion del control de nivel de un tanque (bucle cooperativo, sin esperas).
  *
- * Etapa actual: modo REAL completo (sensor, nivel, bomba con histeresis, alarmas, LED RGB,
- * telemetria y comandos por UART). En modo SIM el control queda detenido: se agrega despues. */
+ * Etapa actual: modo REAL completo (sensor, nivel, bomba con histeresis, alarmas, LED RGB, LCD,
+ * teclado, telemetria y comandos por UART). En modo SIM el control queda detenido: se agrega despues. */
 #include "app.h"
 #include "app_config.h"
 #include "cmd.h"
 #include "console.h"
 #include "control.h"
+#include "fmt.h"
 #include "hcsr04.h"
+#include "keypad.h"
+#include "lcd.h"
 #include "line.h"
 #include "rgb.h"
 #include "sched.h"
 #include "settings.h"
 #include "tick.h"
+#include "ui.h"
 
 static Settings   s_set;
 static Control    s_ctl;
 static LineReader s_line;
 static uint32_t   s_rxFaults;       /* ultimo valor visto de Console_RxFaultCount */
 static uint32_t   s_tTel;           /* proximo instante de la telemetria */
+static uint32_t   s_t1ms;           /* proximo instante de la tarea de 1 ms (teclado y LCD) */
+static uint32_t   s_tUi;            /* proximo refresco de pantalla */
+static Ui         s_ui;
+#if APP_DEBUG
+static LcdState   s_lcdSeen;
+#endif
 
 static void reply(const char *s)
 {
@@ -43,6 +53,12 @@ static void reply_set(bool ok)
     reply(ok ? CMD_REPLY_OK : CMD_REPLY_ERR2);
 }
 
+/* Otro origen de datos: el control empieza sin lectura. */
+static void mode_changed(void)
+{
+    Control_Init(&s_ctl);
+}
+
 static void run_command(const char *text)
 {
     Cmd c;
@@ -56,7 +72,7 @@ static void run_command(const char *text)
     case CMD_MODE:
         if (c.mode != s_set.mode) {
             s_set.mode = c.mode;
-            Control_Init(&s_ctl);           /* otro origen de datos: empieza sin lectura */
+            mode_changed();
         }
         reply(CMD_REPLY_OK);
         break;
@@ -138,6 +154,48 @@ static void show_led(void)
     }
 }
 
+#if APP_DEBUG
+/* Avisos para quien lee la UART. Empiezan con '#': son comentarios, no parte del protocolo. */
+static void debug_line(const char *a, const char *b)
+{
+    if (Console_TxFree() >= APP_LINE_OUT_MAX) {
+        (void)Console_Write(a);
+        (void)Console_Write(b);
+        (void)Console_Write("\r\n");
+    }
+}
+#endif
+
+static void serve_keys(uint32_t now)
+{
+    char k;
+
+    while (Keypad_GetKey(&k)) {
+#if APP_DEBUG
+        {
+            char t[2];
+
+            t[0] = k;
+            t[1] = '\0';
+            debug_line("# KEY ", t);
+        }
+#endif
+        if (Ui_Key(&s_ui, k, &s_set, now)) {
+            mode_changed();
+        }
+    }
+}
+
+static void refresh_lcd(uint32_t now)
+{
+    char l0[17];
+    char l1[17];
+
+    Ui_Render(&s_ui, &s_set, &s_ctl, now, l0, l1);
+    Lcd_SetLine(0U, l0);
+    Lcd_SetLine(1U, l1);
+}
+
 static void serve_telemetry(uint32_t now)
 {
     if (Sched_Due(&s_tTel, APP_TELEMETRY_MS, now) && (Console_TxFree() >= APP_LINE_OUT_MAX)) {
@@ -152,9 +210,17 @@ void App_Init(void)
     Line_Init(&s_line);
     Tick_Init();
     Rgb_Init();
+    Keypad_Init();
+    Lcd_Init();
+    Ui_Init(&s_ui);
     Console_Init();
     s_rxFaults = Console_RxFaultCount();
     s_tTel = Tick_Ms();
+    s_t1ms = s_tTel;
+    s_tUi = s_tTel;
+#if APP_DEBUG
+    s_lcdSeen = LCD_INIT;
+#endif
     reply("# Control de nivel de tanque listo. Escribe STATUS\r\n");
     if (!Hcsr04_Init()) {
         reply("# ERROR: no arranco el temporizador del sensor\r\n");
@@ -166,8 +232,37 @@ void App_Run(void)
     uint32_t now = Tick_Ms();
 
     Console_Service();
+
+    /* Tarea de 1 ms: una fila del teclado y, como maximo, una transferencia del LCD. */
+    if (Sched_Due(&s_t1ms, APP_TICK_MS_PERIOD, now) != 0U) {
+        Keypad_Service();
+        Lcd_Service();
+    }
+
     serve_console();
     serve_sensor();
+    serve_keys(now);
     show_led();
+
+    if (Sched_Due(&s_tUi, APP_UI_PERIOD_MS, now) != 0U) {
+        refresh_lcd(now);
+    }
     serve_telemetry(now);
+
+#if APP_DEBUG
+    /* LCD_INIT no se informa: con el LCD en falla, cada reintento pasa por INIT y volveria a avisar
+     * una vez por segundo. Asi FAILED sale una sola vez hasta que haya READY. */
+    {
+        LcdState st = Lcd_GetState();
+
+        if ((st != LCD_INIT) && (st != s_lcdSeen)) {
+            s_lcdSeen = st;
+            if (st == LCD_READY) {
+                debug_line("# LCD READY", (Lcd_GetAddr() == LCD_ADDR_A) ? " 0x27" : " 0x3F");
+            } else {
+                debug_line("# LCD FAILED", "");
+            }
+        }
+    }
+#endif
 }

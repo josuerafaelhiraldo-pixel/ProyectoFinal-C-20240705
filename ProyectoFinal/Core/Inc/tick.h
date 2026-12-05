@@ -12,4 +12,7 @@ void Tick_Init(void);
  * los plazos se comparan siempre con resta sin signo, ver sched.h. La lectura es atomica. */
 uint32_t Tick_Ms(void);
 
+/* Solo para la interrupcion de TIM6 (la llama tim_callbacks.c). */
+void Tick_OnIrq(void);
+
 #endif /* TICK_H */

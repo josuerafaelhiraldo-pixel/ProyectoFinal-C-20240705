@@ -1,4 +1,4 @@
-/* test_core.c - Pruebas en el PC de los modulos puros: fmt, line, cmd y settings.
+/* test_core.c - Pruebas en el PC de los modulos puros: fmt, line, cmd, settings y control.
  * Compilar y correr:  gcc -std=c11 -Wall -Wextra -Werror -I ProyectoFinal/Core/Inc ... (ver tests/README.md) */
 #include <stdio.h>
 #include <string.h>
@@ -6,6 +6,7 @@
 #include "line.h"
 #include "fmt.h"
 #include "settings.h"
+#include "control.h"
 #include "app_config.h"
 
 static int fails;
@@ -127,6 +128,98 @@ int main(void)
     CHECK(n > 0U && n < APP_LINE_OUT_MAX);                                      /* la linea mas larga cabe */
     n = Cmd_FormatStatus(b, 10U, 1234U, 123, 45U, true, MODE_REAL, 0U);
     CHECK(n == 0U);                                                             /* no cabe: devuelve 0 */
+
+    /* ---- control: distancia, nivel, bomba, alarmas, mediana ---- */
+    CHECK(Dist_FromEchoUs(1160U) == 200U);                      /* 20,0 cm */
+    CHECK(Dist_FromEchoUs(580U) == 100U);                       /* 10,0 cm */
+    CHECK(Dist_FromEchoUs(116U) == 20U);                        /* 2,0 cm */
+    CHECK(Dist_FromEchoUs(23200U) == 4000U);                    /* 400,0 cm */
+
+    CHECK(Tank_LevelPct(300, 30U, 5U) == 0U);                   /* vacio */
+    CHECK(Tank_LevelPct(50, 30U, 5U) == 100U);                  /* lleno */
+    CHECK(Tank_LevelPct(175, 30U, 5U) == 50U);
+    CHECK(Tank_LevelPct(30, 30U, 5U) == 100U);                  /* 3 cm: mas cerca que lleno */
+    CHECK(Tank_LevelPct(20, 30U, 5U) == 100U);                  /* mas cerca que lleno: 100 */
+    CHECK(Tank_LevelPct(400, 30U, 5U) == 0U);                   /* mas lejos que vacio: 0 */
+    CHECK(Tank_LevelPct(2000, 30U, 5U) == 0U);
+    CHECK(Tank_LevelPct(250, 30U, 5U) == 20U);                  /* 25 cm: (30-25)/25 = 20 % */
+    CHECK(Tank_LevelPct(100, 10U, 2U) == 0U);                   /* justo en Dvacio */
+    CHECK(Tank_LevelPct(20, 10U, 2U) == 100U);                  /* justo en Dlleno */
+    CHECK(Tank_LevelPct(100, 5U, 5U) == 0U);                    /* calibracion invalida */
+
+    /* histeresis (low 30, high 80) */
+    CHECK(Pump_Next(false, 31U, 30U, 80U) == false);            /* entre umbrales y apagada: sigue apagada */
+    CHECK(Pump_Next(false, 30U, 30U, 80U) == true);             /* <= low: enciende */
+    CHECK(Pump_Next(true, 31U, 30U, 80U) == true);              /* entre umbrales y encendida: sigue */
+    CHECK(Pump_Next(true, 79U, 30U, 80U) == true);
+    CHECK(Pump_Next(true, 80U, 30U, 80U) == false);             /* >= high: apaga */
+    CHECK(Pump_Next(false, 79U, 30U, 80U) == false);
+
+    CHECK(Alarm_Code(false, 50U) == ALM_NO_READING);
+    CHECK(Alarm_Code(true, 9U) == ALM_CRITICAL);
+    CHECK(Alarm_Code(true, 10U) == ALM_NONE);                   /* critico es < 10 */
+    CHECK(Alarm_Code(true, 95U) == ALM_NONE);                   /* desborde es > 95 */
+    CHECK(Alarm_Code(true, 96U) == ALM_OVERFLOW);
+    CHECK(Alarm_Code(true, 100U) == ALM_OVERFLOW);
+
+    { uint16_t a[5] = { 100, 300, 200, 500, 400 };
+      uint16_t b2[2] = { 100, 200 };
+      uint16_t c1[1] = { 77 };
+      uint16_t d[5] = { 200, 200, 900, 200, 200 };              /* un valor aislado no pasa */
+      CHECK(Median_U16(a, 5) == 300U);
+      CHECK(Median_U16(b2, 2) == 150U);
+      CHECK(Median_U16(c1, 1) == 77U);
+      CHECK(Median_U16(d, 5) == 200U);
+      CHECK(Median_U16(a, 0) == 0U);
+    }
+
+    /* flujo completo con los valores por defecto: vacio 30 cm, lleno 5 cm */
+    { Control ct; int i;
+      Settings_Init(&s);
+      Control_Init(&ct);
+      CHECK(!ct.valid && ct.alarm == ALM_NO_READING && ct.distTenths < 0 && !ct.pumpOn);
+
+      for (i = 0; i < 5; i++) { Control_Sample(&ct, &s, 290U); }   /* 29 cm: casi vacio, 4 % */
+      CHECK(ct.valid && ct.levelPct == 4U && ct.pumpOn && ct.alarm == ALM_CRITICAL);
+
+      for (i = 0; i < 5; i++) { Control_Sample(&ct, &s, 200U); }   /* 20 cm: 40 %, entre umbrales */
+      CHECK(ct.levelPct == 40U && ct.pumpOn && ct.alarm == ALM_NONE);    /* la bomba sigue encendida */
+
+      for (i = 0; i < 5; i++) { Control_Sample(&ct, &s, 100U); }   /* 10 cm: 80 % */
+      CHECK(ct.levelPct == 80U && !ct.pumpOn);                      /* apaga */
+
+      for (i = 0; i < 5; i++) { Control_Sample(&ct, &s, 150U); }   /* 15 cm: 60 %, entre umbrales */
+      CHECK(ct.levelPct == 60U && !ct.pumpOn);                      /* sigue apagada */
+
+      for (i = 0; i < 5; i++) { Control_Sample(&ct, &s, 60U); }    /* 6 cm: 96 % */
+      CHECK(ct.levelPct == 96U && ct.alarm == ALM_OVERFLOW && !ct.pumpOn);
+
+      /* sin eco: con menos de HC_MISS_LIMIT periodos perdidos se conserva la lectura */
+      Control_Miss(&ct); Control_Miss(&ct);
+      CHECK(ct.valid && ct.levelPct == 96U);
+      Control_Sample(&ct, &s, 60U);                                 /* un eco bueno reinicia la cuenta */
+      Control_Miss(&ct); Control_Miss(&ct);
+      CHECK(ct.valid);
+      Control_Miss(&ct);                                            /* tercer periodo seguido */
+      CHECK(!ct.valid && ct.alarm == ALM_NO_READING && ct.distTenths < 0 && ct.levelPct == 0U && !ct.pumpOn);
+
+      /* recuperacion: con la bomba apagada y nivel entre umbrales, sigue apagada */
+      Control_Sample(&ct, &s, 150U);
+      CHECK(ct.valid && ct.levelPct == 60U && !ct.pumpOn && ct.alarm == ALM_NONE);
+
+      /* sin lectura mientras la bomba estaba encendida: se apaga */
+      Control_Init(&ct);
+      for (i = 0; i < 5; i++) { Control_Sample(&ct, &s, 280U); }
+      CHECK(ct.pumpOn);
+      Control_Miss(&ct); Control_Miss(&ct); Control_Miss(&ct);
+      CHECK(!ct.pumpOn && !ct.valid);
+
+      /* la mediana quita un valor falso aislado */
+      Control_Init(&ct);
+      Control_Sample(&ct, &s, 150U); Control_Sample(&ct, &s, 150U); Control_Sample(&ct, &s, 40U);
+      Control_Sample(&ct, &s, 150U); Control_Sample(&ct, &s, 150U);
+      CHECK(ct.distTenths == 150);
+    }
 
     printf(fails ? "RESULTADO: %d fallas\n" : "RESULTADO: todo bien (%d fallas)\n", fails);
     return fails != 0;

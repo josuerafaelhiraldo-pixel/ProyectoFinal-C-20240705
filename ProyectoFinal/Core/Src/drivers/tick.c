@@ -24,10 +24,8 @@ uint32_t Tick_Ms(void)
     return s_ms;
 }
 
-/* Callback del HAL para todos los temporizadores con interrupcion de desborde. */
-void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
+/* La llama tim_callbacks.c desde la interrupcion de desborde de TIM6. */
+void Tick_OnIrq(void)
 {
-    if (htim->Instance == TIM6) {
-        s_ms++;
-    }
+    s_ms++;
 }

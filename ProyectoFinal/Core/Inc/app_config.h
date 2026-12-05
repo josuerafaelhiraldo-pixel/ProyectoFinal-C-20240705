@@ -30,6 +30,27 @@
 #define PUMP_LOW_MIN_PCT        ALM_CRITICAL_PCT
 #define PUMP_HIGH_MAX_PCT       ALM_OVERFLOW_PCT
 
+/* ---- HC-SR04 (distancia): TRIG por PWM de TIM3 canal 2, ECHO por captura de TIM3 canal 1 ----
+ * TIM3 cuenta a 500 kHz (PSC = 167: una cuenta = 2 us) y se reinicia cada 100 ms (ARR = 49999).
+ * El canal 2 en modo PWM1 con pulso de 6 cuentas da 12 us de TRIG al comienzo de cada periodo.
+ * Estos valores salen de la configuracion de CubeMX (ProyectoFinal.ioc): si se cambian alla, hay
+ * que cambiarlos aqui. */
+#define HC_PERIOD_MS            100U    /* entre disparos; el periodo de TIM3 */
+#define HC_TICK_US              2U      /* microsegundos por cuenta de TIM3 */
+#define HC_TIMEOUT_MS           38U     /* sin eco en este tiempo: sin lectura (el sensor lo da si no ve nada) */
+#define HC_MIN_ECHO_US          116U    /* 2 cm: un eco mas corto no es una lectura valida */
+#define HC_MAX_ECHO_US          23200U  /* 4 m, el alcance del sensor: un eco mas largo no es valido */
+#define HC_MISS_LIMIT           3U      /* periodos seguidos sin eco valido para declarar SIN LECTURA */
+
+/* ---- Filtro: mediana de las ultimas CTL_WINDOW distancias validas ---- */
+#define CTL_WINDOW              5U
+
+/* ---- LED RGB externo (una resistencia por color) ----
+ * Verde = normal, azul = bomba encendida, rojo = alarma. */
+#ifndef RGB_COMMON_ANODE
+#define RGB_COMMON_ANODE        0       /* 1 si el LED RGB es de anodo comun (se enciende con nivel bajo) */
+#endif
+
 /* ---- UART: USART2 (puerto serie virtual del ST-LINK), 115200 8N1 ---- */
 #define APP_LINE_MAX            32U     /* caracteres por linea, sin el terminador */
 #define APP_RX_BUF_SIZE         128U    /* potencia de 2 */
@@ -47,5 +68,11 @@ _Static_assert(PUMP_LOW_DEFAULT_PCT < PUMP_HIGH_DEFAULT_PCT, "la histeresis nece
 _Static_assert(PUMP_LOW_DEFAULT_PCT >= PUMP_LOW_MIN_PCT, "LOW por defecto debajo del limite");
 _Static_assert(PUMP_HIGH_DEFAULT_PCT <= PUMP_HIGH_MAX_PCT, "HIGH por defecto encima del limite");
 _Static_assert(ALM_CRITICAL_PCT < ALM_OVERFLOW_PCT, "rango de alarmas");
+_Static_assert(HC_MIN_ECHO_US < HC_MAX_ECHO_US, "rango del eco");
+_Static_assert(HC_MAX_ECHO_US < (HC_TIMEOUT_MS * 1000U), "el eco mas largo valido cabe en el tiempo limite");
+_Static_assert(HC_TIMEOUT_MS < HC_PERIOD_MS, "el eco debe terminar antes del siguiente disparo");
+_Static_assert(((HC_PERIOD_MS * 1000U) / HC_TICK_US) <= 65536U, "el contador de 16 bits de TIM3 debe contar el periodo");
+_Static_assert(HC_MISS_LIMIT >= 1U, "al menos un periodo sin eco");
+_Static_assert((CTL_WINDOW >= 1U) && (CTL_WINDOW <= 9U), "ventana de la mediana");
 
 #endif /* APP_CONFIG_H */

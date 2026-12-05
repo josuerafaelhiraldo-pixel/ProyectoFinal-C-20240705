@@ -8,6 +8,7 @@
 #include "settings.h"
 #include "control.h"
 #include "ui.h"
+#include "sim.h"
 #include "app_config.h"
 
 static int fails;
@@ -342,6 +343,76 @@ int main(void)
       CHECK(!strcmp(l0, "CANCELADO       "));
       Ui_Render(&u, &s, &ct, 0xFFFFFF00U + APP_MSG_MS + 5U, l0, l1);   /* ya paso el mensaje (cruzando el cero) */
       CHECK(l0[0] == 'N');
+    }
+
+    /* ---- sim: modelo del tanque ---- */
+    { Sim m; Control ct; int i; uint32_t steps;
+      Settings_Init(&s);
+      Sim_Init(&m, 50U);
+      CHECK(m.level == 5000U);
+      Sim_Init(&m, 200U);
+      CHECK(m.level == 10000U);                                     /* se limita a 100 % */
+
+      CHECK(Sim_OutflowStep(0U) == 0U);
+      CHECK(Sim_OutflowStep(4095U) == 80U);
+      CHECK(Sim_OutflowStep(60000U) == 80U);                        /* lectura fuera de rango */
+      CHECK(Sim_OutflowStep(2048U) == 40U);
+
+      /* bomba encendida sin consumo: sube 0,40 % por paso */
+      Sim_Init(&m, 50U);
+      Sim_Step(&m, true, 0U);
+      CHECK(m.level == 5040U);
+      /* bomba apagada con consumo maximo: baja 0,80 % por paso */
+      Sim_Step(&m, false, 4095U);
+      CHECK(m.level == 4960U);
+      /* con la bomba encendida y consumo maximo baja el neto: -0,40 % */
+      Sim_Step(&m, true, 4095U);
+      CHECK(m.level == 4920U);
+
+      /* limites */
+      Sim_Init(&m, 0U);
+      Sim_Step(&m, false, 4095U);
+      CHECK(m.level == 0U);
+      Sim_Init(&m, 100U);
+      Sim_Step(&m, true, 0U);
+      CHECK(m.level == 10000U);
+
+      /* distancia: 100 % es lleno, 0 % es vacio, 50 % es la mitad (30 y 5 cm: 17,5 cm) */
+      Sim_Init(&m, 100U); CHECK(Sim_DistTenths(&m, &s) == 50U);
+      Sim_Init(&m, 0U);   CHECK(Sim_DistTenths(&m, &s) == 300U);
+      Sim_Init(&m, 50U);  CHECK(Sim_DistTenths(&m, &s) == 175U);
+      Settings_SetCal(&s, 40U, 8U);
+      Sim_Init(&m, 50U);  CHECK(Sim_DistTenths(&m, &s) == 240U);
+      Settings_Init(&s);
+
+      /* la distancia simulada, pasada por el control, da el mismo nivel: ida y vuelta para 0..100 % */
+      for (i = 0; i <= 100; i++) {
+          uint32_t k;
+          Sim_Init(&m, (uint8_t)i);
+          Control_Init(&ct);
+          for (k = 0; k < CTL_WINDOW; k++) { Control_Sample(&ct, &s, Sim_DistTenths(&m, &s)); }
+          CHECK(ct.levelPct >= (uint8_t)((i > 0) ? i - 1 : 0));
+          CHECK(ct.levelPct <= (uint8_t)((i < 100) ? i + 1 : 100));
+      }
+
+      /* ciclo completo con consumo de 2 %/s: la bomba enciende cerca de 30 % y apaga cerca de 80 % */
+      Sim_Init(&m, 50U);
+      Control_Init(&ct);
+      steps = 0U;
+      for (i = 0; i < 200000; i++) {
+          Control_Sample(&ct, &s, Sim_DistTenths(&m, &s));
+          Sim_Step(&m, ct.pumpOn, 1024U);                            /* consumo ~2 % por segundo */
+          steps++;
+          if (ct.pumpOn) { break; }
+      }
+      CHECK(ct.pumpOn == true);                                       /* bajo hasta encender la bomba */
+      CHECK(steps > 90U && steps < 120U);                             /* de 50 % a 30 % a 2 %/s: unos 10 s = 100 pasos */
+      for (i = 0; i < 200000; i++) {
+          Control_Sample(&ct, &s, Sim_DistTenths(&m, &s));
+          Sim_Step(&m, ct.pumpOn, 1024U);
+          if (!ct.pumpOn) { break; }
+      }
+      CHECK(ct.pumpOn == false && ct.levelPct >= 80U && ct.levelPct <= 84U);
     }
 
     printf(fails ? "RESULTADO: %d fallas\n" : "RESULTADO: todo bien (%d fallas)\n", fails);

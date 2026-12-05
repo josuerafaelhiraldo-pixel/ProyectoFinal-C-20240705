@@ -7,6 +7,7 @@
 #include "fmt.h"
 #include "settings.h"
 #include "control.h"
+#include "ui.h"
 #include "app_config.h"
 
 static int fails;
@@ -219,6 +220,128 @@ int main(void)
       Control_Sample(&ct, &s, 150U); Control_Sample(&ct, &s, 150U); Control_Sample(&ct, &s, 40U);
       Control_Sample(&ct, &s, 150U); Control_Sample(&ct, &s, 150U);
       CHECK(ct.distTenths == 150);
+    }
+
+    /* ---- settings: ajustes en pareja ---- */
+    Settings_Init(&s);
+    CHECK(Settings_SetCal(&s, 40U, 8U) && s.emptyCm == 40U && s.fullCm == 8U);
+    CHECK(!Settings_SetCal(&s, 8U, 40U) && s.emptyCm == 40U && s.fullCm == 8U);   /* invertidos: no cambia nada */
+    CHECK(!Settings_SetCal(&s, 9U, 2U) && s.emptyCm == 40U);                       /* vacio menor que 10 */
+    CHECK(!Settings_SetCal(&s, 201U, 5U));
+    CHECK(!Settings_SetCal(&s, 30U, 1U));                                          /* lleno menor que 2 */
+    CHECK(!Settings_SetCal(&s, 30U, 30U));
+    CHECK(Settings_SetCal(&s, 10U, 2U) && Settings_SetCal(&s, 200U, 199U));
+    CHECK(Settings_SetThr(&s, 20U, 60U) && s.lowPct == 20U && s.highPct == 60U);
+    CHECK(!Settings_SetThr(&s, 60U, 20U) && s.lowPct == 20U && s.highPct == 60U);
+    CHECK(!Settings_SetThr(&s, 9U, 60U));
+    CHECK(!Settings_SetThr(&s, 20U, 96U));
+    CHECK(!Settings_SetThr(&s, 50U, 50U));
+    CHECK(Settings_SetThr(&s, 10U, 95U));
+    CHECK(!strcmp(Alarm_Name(ALM_NONE), "") && !strcmp(Alarm_Name(ALM_CRITICAL), "CRITICO") &&
+          !strcmp(Alarm_Name(ALM_OVERFLOW), "DESBORDE") && !strcmp(Alarm_Name(ALM_NO_READING), "SIN LECT"));
+
+    /* ---- ui: teclas y pantallas ---- */
+    { Ui u; Control ct; char l0[17], l1[17]; uint32_t now = 1000U; int i;
+      Settings_Init(&s);
+      Control_Init(&ct);
+      Ui_Init(&u);
+
+      /* sin lectura */
+      Ui_Render(&u, &s, &ct, now, l0, l1);
+      CHECK(!strcmp(l0, "N:--% D:---     ") && !strcmp(l1, "B:OFF R SIN LECT"));
+
+      /* con lectura: 29 cm = 4 %, bomba ON, nivel critico */
+      for (i = 0; i < 5; i++) { Control_Sample(&ct, &s, 290U); }
+      Ui_Render(&u, &s, &ct, now, l0, l1);
+      CHECK(!strcmp(l0, "N:4% D:29.0cm   ") && !strcmp(l1, "B:ON R CRITICO  "));
+      for (i = 0; i < 5; i++) { Control_Sample(&ct, &s, 60U); }
+      Ui_Render(&u, &s, &ct, now, l0, l1);
+      CHECK(!strcmp(l0, "N:96% D:6.0cm   ") && !strcmp(l1, "B:OFF R DESBORDE"));
+      for (i = 0; i < 5; i++) { Control_Sample(&ct, &s, 175U); }
+      Ui_Render(&u, &s, &ct, now, l0, l1);
+      CHECK(!strcmp(l0, "N:50% D:17.5cm  "));
+
+      /* A alterna el modo y avisa */
+      CHECK(Ui_Key(&u, 'A', &s, now) == true && s.mode == MODE_SIM);
+      Ui_Render(&u, &s, &ct, now, l0, l1);
+      CHECK(l1[6] == 'S');
+      CHECK(Ui_Key(&u, 'A', &s, now) == true && s.mode == MODE_REAL);
+
+      /* D alterna la pantalla de configuracion */
+      CHECK(Ui_Key(&u, 'D', &s, now) == false && u.state == UI_CONFIG);
+      Ui_Render(&u, &s, &ct, now, l0, l1);
+      CHECK(!strcmp(l0, "Vac:30 Lle:5    ") && !strcmp(l1, "Bajo:30 Alto:80 "));
+      CHECK(Ui_Key(&u, 'D', &s, now) == false && u.state == UI_MONITOR);
+      CHECK(Ui_Key(&u, '5', &s, now) == false && u.state == UI_MONITOR);          /* digito fuera de edicion */
+
+      /* calibracion correcta: B, 4 0 #, 1 0 # */
+      Ui_Key(&u, 'B', &s, now); CHECK(u.state == UI_EDIT_EMPTY);
+      Ui_Render(&u, &s, &ct, now, l0, l1);
+      CHECK(!strcmp(l0, "VACIO cm 10-200 ") && !strcmp(l1, "> _     #OK *ESC"));
+      Ui_Key(&u, '4', &s, now); Ui_Key(&u, '0', &s, now);
+      Ui_Render(&u, &s, &ct, now, l0, l1);
+      CHECK(!strcmp(l1, "> 40_   #OK *ESC"));
+      Ui_Key(&u, 'A', &s, now); Ui_Key(&u, 'D', &s, now);                          /* se ignoran al editar */
+      CHECK(u.state == UI_EDIT_EMPTY && s.mode == MODE_REAL);
+      Ui_Key(&u, '#', &s, now); CHECK(u.state == UI_EDIT_FULL && u.first == 40U);
+      Ui_Render(&u, &s, &ct, now, l0, l1);
+      CHECK(!strcmp(l0, "LLENO cm 2-39   "));
+      Ui_Key(&u, '1', &s, now); Ui_Key(&u, '0', &s, now); Ui_Key(&u, '#', &s, now);
+      CHECK(u.state == UI_MONITOR && s.emptyCm == 40U && s.fullCm == 10U);
+      Ui_Render(&u, &s, &ct, now, l0, l1);
+      CHECK(!strcmp(l0, "CALIBRADO       "));                                       /* el mensaje dura APP_MSG_MS */
+      Ui_Render(&u, &s, &ct, now + APP_MSG_MS - 1U, l0, l1);
+      CHECK(!strcmp(l0, "CALIBRADO       "));
+      Ui_Render(&u, &s, &ct, now + APP_MSG_MS, l0, l1);
+      CHECK(l0[0] == 'N');                                                         /* ya volvio a la medicion */
+
+      /* calibracion invalida: lleno >= vacio, no cambia nada */
+      Ui_Key(&u, 'B', &s, now); Ui_Key(&u, '2', &s, now); Ui_Key(&u, '0', &s, now); Ui_Key(&u, '#', &s, now);
+      Ui_Key(&u, '2', &s, now); Ui_Key(&u, '5', &s, now); Ui_Key(&u, '#', &s, now);
+      CHECK(u.state == UI_MONITOR && s.emptyCm == 40U && s.fullCm == 10U);
+      Ui_Render(&u, &s, &ct, now, l0, l1);
+      CHECK(!strcmp(l0, "VALOR INVALIDO  "));
+
+      /* confirmar sin teclear conserva el valor actual */
+      Ui_Key(&u, 'B', &s, now); Ui_Key(&u, '#', &s, now); Ui_Key(&u, '#', &s, now);
+      CHECK(s.emptyCm == 40U && s.fullCm == 10U);
+      Ui_Render(&u, &s, &ct, now, l0, l1);
+      CHECK(!strcmp(l0, "CALIBRADO       "));
+
+      /* mas de 3 digitos: se ignoran los que sobran */
+      Ui_Key(&u, 'B', &s, now);
+      Ui_Key(&u, '1', &s, now); Ui_Key(&u, '2', &s, now); Ui_Key(&u, '3', &s, now); Ui_Key(&u, '4', &s, now);
+      Ui_Render(&u, &s, &ct, now, l0, l1);
+      CHECK(!strcmp(l1, "> 123_  #OK *ESC"));
+      Ui_Key(&u, '*', &s, now);                                                    /* cancelar */
+      CHECK(u.state == UI_MONITOR && s.emptyCm == 40U);
+      Ui_Render(&u, &s, &ct, now, l0, l1);
+      CHECK(!strcmp(l0, "CANCELADO       "));
+
+      /* umbrales: C, 2 0 #, 7 0 # */
+      Ui_Key(&u, 'C', &s, now); CHECK(u.state == UI_EDIT_LOW);
+      Ui_Key(&u, '2', &s, now); Ui_Key(&u, '0', &s, now); Ui_Key(&u, '#', &s, now);
+      CHECK(u.state == UI_EDIT_HIGH);
+      Ui_Key(&u, '7', &s, now); Ui_Key(&u, '0', &s, now); Ui_Key(&u, '#', &s, now);
+      CHECK(u.state == UI_MONITOR && s.lowPct == 20U && s.highPct == 70U);
+      Ui_Render(&u, &s, &ct, now, l0, l1);
+      CHECK(!strcmp(l0, "UMBRALES OK     "));
+
+      /* umbrales invalidos: bajo mayor que alto, o alto fuera de rango */
+      Ui_Key(&u, 'C', &s, now); Ui_Key(&u, '9', &s, now); Ui_Key(&u, '0', &s, now); Ui_Key(&u, '#', &s, now);
+      Ui_Key(&u, '5', &s, now); Ui_Key(&u, '0', &s, now); Ui_Key(&u, '#', &s, now);
+      CHECK(s.lowPct == 20U && s.highPct == 70U);
+      Ui_Key(&u, 'C', &s, now); Ui_Key(&u, '2', &s, now); Ui_Key(&u, '0', &s, now); Ui_Key(&u, '#', &s, now);
+      Ui_Key(&u, '9', &s, now); Ui_Key(&u, '9', &s, now); Ui_Key(&u, '#', &s, now);
+      CHECK(s.lowPct == 20U && s.highPct == 70U);
+
+      /* el mensaje vuelve a tiempo aunque el contador de ms de la vuelta */
+      Ui_Init(&u);
+      Ui_Key(&u, 'B', &s, 0xFFFFFF00U); Ui_Key(&u, '*', &s, 0xFFFFFF00U);
+      Ui_Render(&u, &s, &ct, 0xFFFFFF00U + 100U, l0, l1);
+      CHECK(!strcmp(l0, "CANCELADO       "));
+      Ui_Render(&u, &s, &ct, 0xFFFFFF00U + APP_MSG_MS + 5U, l0, l1);   /* ya paso el mensaje (cruzando el cero) */
+      CHECK(l0[0] == 'N');
     }
 
     printf(fails ? "RESULTADO: %d fallas\n" : "RESULTADO: todo bien (%d fallas)\n", fails);

@@ -47,6 +47,7 @@ uint8_t  Tank_LevelPct(int32_t distTenths, uint16_t emptyCm, uint16_t fullCm);
 bool     Pump_Next(bool on, uint8_t level, uint8_t low, uint8_t high);
 
 uint8_t  Alarm_Code(bool valid, uint8_t level);
+const char *Alarm_Name(uint8_t alarm);      /* texto de 8 caracteres o menos para el LCD; "" sin alarma */
 
 /* Mediana de n valores (n de 1 a 9). Con n par, el promedio de los dos centrales. */
 uint16_t Median_U16(const uint16_t *v, uint8_t n);

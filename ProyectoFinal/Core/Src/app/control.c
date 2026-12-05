@@ -50,6 +50,16 @@ uint8_t Alarm_Code(bool valid, uint8_t level)
     return ALM_NONE;
 }
 
+const char *Alarm_Name(uint8_t alarm)
+{
+    switch (alarm) {
+    case ALM_CRITICAL:   return "CRITICO";
+    case ALM_OVERFLOW:   return "DESBORDE";
+    case ALM_NO_READING: return "SIN LECT";
+    default:             return "";
+    }
+}
+
 uint16_t Median_U16(const uint16_t *v, uint8_t n)
 {
     uint16_t t[9];

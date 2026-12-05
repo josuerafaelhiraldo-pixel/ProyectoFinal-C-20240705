@@ -31,6 +31,12 @@ bool Settings_SetHigh(Settings *s, uint32_t v);
 bool Settings_SetEmpty(Settings *s, uint32_t v);
 bool Settings_SetFull(Settings *s, uint32_t v);
 
+/* Cambian los dos valores a la vez (teclado): se validan juntos y, si algo falla, no cambia ninguno.
+ *   Cal: empty de TANK_EMPTY_MIN_CM a TANK_EMPTY_MAX_CM, full de TANK_FULL_MIN_CM hasta empty - 1
+ *   Thr: low de PUMP_LOW_MIN_PCT, high hasta PUMP_HIGH_MAX_PCT, y low < high */
+bool Settings_SetCal(Settings *s, uint32_t emptyCm, uint32_t fullCm);
+bool Settings_SetThr(Settings *s, uint32_t lowPct, uint32_t highPct);
+
 const char *Settings_ModeName(RunMode m);           /* "REAL" o "SIM" */
 
 #endif /* SETTINGS_H */

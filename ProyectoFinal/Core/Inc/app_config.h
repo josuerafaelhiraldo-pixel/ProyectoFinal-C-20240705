@@ -102,7 +102,7 @@
  * pulsada y los cambios de estado del LCD. Pasar a 0 antes de la entrega: asi la UART solo
  * habla el protocolo. */
 #ifndef APP_DEBUG
-#define APP_DEBUG               1
+#define APP_DEBUG               0
 #endif
 
 /* ---- UART: USART2 (puerto serie virtual del ST-LINK), 115200 8N1 ---- */

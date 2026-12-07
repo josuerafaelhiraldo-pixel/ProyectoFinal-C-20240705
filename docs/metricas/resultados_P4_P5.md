@@ -141,7 +141,7 @@ El LED RGB (verde en reposo, azul con la bomba encendida, rojo con cualquier ala
 La valvula es un servo de 9 g en PA5 (D13) con PWM de 20 ms: 1000 us con la bomba apagada (cerrada) y 2000 us con
 la bomba encendida (abierta). En modo SIM, el servo cambia de posicion justo en los cambios de la bomba.
 
-Alimentacion: el servo arranca con tirones continuos y no se mueve si se alimenta con el 5 V de una placa Arduino
-usada como fuente (el voltaje cae cuando pide corriente y el servo se reinicia una y otra vez). Con una fuente
+Alimentacion: el servo arranca con tirones continuos y no se mueve si se alimenta con una fuente de 5 V
+de poca corriente (el voltaje cae cuando pide corriente y el servo se reinicia una y otra vez). Con una fuente
 externa de 6,36 V en vacio y un capacitor de 470 uF en paralelo gira con fuerza y sin tirones. El servo no se
 calienta. La tierra de la fuente esta unida a la de la placa.

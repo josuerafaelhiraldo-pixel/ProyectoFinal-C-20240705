@@ -194,4 +194,7 @@ Detalle y tablas en `docs/metricas/resultados_P1_P2_P3.md` y `docs/metricas/resu
 - `docs/evidencias/b3_lcd_medicion.jpg`: LCD en modo REAL.
 - `docs/evidencias/b3_lcd_valor_invalido.jpg`: LCD con `VALOR INVALIDO`.
 - `docs/evidencias/b3_teclado_16_teclas.png`: las 16 teclas reconocidas por la UART.
-- `docs/metricas/`: registros de la terminal de las pruebas (P1 a P5, teclado y calibracion) y sus resumenes.
+- `docs/evidencias/b4_servo_cerrado.jpg`: modo REAL a 15,2 cm (nivel 59 %): bomba apagada, LED verde, servo cerrado.
+- `docs/evidencias/b4_servo_abierto.jpg`: modo REAL a 25,7 cm (nivel 17 %): bomba encendida, LED azul, servo abierto.
+- `docs/evidencias/demo.mp4`: video corto (1 minuto, sin audio): el LED y el servo siguen a la bomba, aparece `CRITICO` con consumo alto y la bomba se apaga al llegar a 80 %.
+- `docs/metricas/`: registros de la terminal de las pruebas (P1 a P5, teclado, calibracion y servo en modo REAL) y sus resumenes.

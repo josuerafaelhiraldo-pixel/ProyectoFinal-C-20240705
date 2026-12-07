@@ -132,12 +132,13 @@ tienen agregadas las llamadas a `App_Init()` y `App_Run()` dentro de los bloques
 ## Compilar y cargar
 
 1. Abrir STM32CubeIDE, `File > Open Projects from File System` y elegir la carpeta `ProyectoFinal`.
-2. Compilar con el martillo (`Build`). Debe terminar sin errores ni advertencias.
+2. Compilar con el martillo (`Build`). Termina sin errores. El codigo propio compila sin advertencias con `-Wall -Wextra`;
+   la libreria HAL de ST muestra 3 (`Banks` sin usar en `stm32f4xx_hal_flash`), que no se tocan.
 3. Conectar la placa por USB y cargar con `Run`.
 4. Abrir un terminal serie a 115200 8N1 en el puerto del ST-LINK.
 
 `APP_DEBUG` (en `app_config.h`) activa lineas de depuracion que empiezan con `#` (`# KEY x`, `# POT n`,
-`# LCD READY`). No forman parte del protocolo.
+`# LCD READY`). No forman parte del protocolo. En la entrega esta en 0.
 
 ## Protocolo UART
 
@@ -186,6 +187,17 @@ comando invalido no detiene nada.
 | P5 modo simulacion con consumo variable | Hecha | Tres ciclos completos de la bomba y alarma critica con consumo alto |
 
 Detalle y tablas en `docs/metricas/resultados_P1_P2_P3.md` y `docs/metricas/resultados_P4_P5.md`.
+
+## Diferencias con la propuesta y limites conocidos
+
+- **SIN LECTURA.** Cada medicion espera el eco como maximo 38 ms, como dice la propuesta. Pero la alarma se declara despues
+  de 3 periodos seguidos sin eco valido (0,3 s), no al primer fallo, para que una sola lectura perdida no apague la
+  bomba. El valor es `HC_MISS_LIMIT` en `app_config.h`; con 1 se declara en el primer periodo sin eco.
+- **Telemetria y control.** El control decide cada 100 ms y la telemetria sale cada 1 s. Una linea puede mostrar un nivel
+  que aun no cruzo el umbral aunque la bomba ya cambio (por ejemplo `LVL=79` con `PUMP=OFF`). El LCD se refresca antes.
+- **Servo.** Necesita una fuente externa con la tierra comun y un capacitor (ver "Alimentacion del servo").
+- **P2.** Quedo un encendido de la bomba con nivel 41 % sin explicar; esta documentado en `docs/metricas/`.
+- **Ampliaciones opcionales** (display de 7 segmentos y matriz MAX7219): no se hicieron.
 
 ## Evidencias
 

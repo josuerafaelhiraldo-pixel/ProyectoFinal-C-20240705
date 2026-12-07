@@ -93,9 +93,9 @@ Verde en reposo, azul con la bomba encendida y rojo con cualquier alarma.
 ### Alimentacion del servo
 
 El servo (9 g, 4,8 a 6 V) se alimenta con una fuente externa, con la tierra comun a la placa y un capacitor
-de 470 uF entre su positivo y tierra, cerca del servo. El 5 V de una placa Arduino usada como fuente no alcanzaba:
-el voltaje caia cuando el servo pedia corriente y se reiniciaba una y otra vez. La fuente usada marca 6,36 V en
-vacio; el servo no se calienta. No se conectan entre si los 5 V de las dos placas.
+de 470 uF entre su positivo y tierra, cerca del servo. Una fuente de 5 V de poca corriente no alcanzaba: el voltaje
+caia cuando el servo pedia corriente y se reiniciaba una y otra vez. La fuente usada marca 6,36 V en vacio; el servo
+no se calienta.
 
 ## Temporizadores
 
